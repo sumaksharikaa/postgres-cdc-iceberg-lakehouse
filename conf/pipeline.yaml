@@ -1,0 +1,34 @@
+# Postgres -> CDC -> Iceberg pipeline configuration.
+# Environment overrides: CDC_CONFIG (this file), CDC_DATA_ROOT, PG_DSN.
+
+data_root: data
+
+source:
+  dsn: host=localhost port=5432 user=postgres dbname=shop
+  publication: lake_pub
+  slot: lake_slot
+  schema: public
+
+capture:
+  # A batch file is cut at a transaction boundary once it holds this many events,
+  # or when the stream has been idle for idle_seconds.
+  max_batch_events: 5000
+  idle_seconds: 3
+
+lake:
+  namespace: shop
+  maintenance:
+    keep_last_snapshots: 5
+    compact_when_files_exceed: 20
+
+# Tables captured from the source. partition: Iceberg transform on a column.
+tables:
+  customers:
+    primary_key: id
+  products:
+    primary_key: id
+  orders:
+    primary_key: id
+    partition: {column: created_at, transform: day}
+  order_items:
+    primary_key: id

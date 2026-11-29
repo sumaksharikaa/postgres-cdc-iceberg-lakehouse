@@ -1,0 +1,20 @@
+# Local source database for the pipeline: Postgres 16 with logical replication enabled.
+#
+#   docker compose up -d
+#   export PG_DSN="host=localhost port=5432 user=postgres password=postgres dbname=shop"
+
+services:
+  postgres:
+    image: postgres:16
+    command: ["postgres", "-c", "wal_level=logical", "-c", "max_replication_slots=10", "-c", "max_wal_senders=10"]
+    environment:
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./docker/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
