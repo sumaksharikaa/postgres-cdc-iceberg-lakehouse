@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PG_DSN: host=localhost port=5432 user=postgres password=postgres dbname=postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start Postgres 16 with logical replication
+        run: |
+          docker run -d --name pg -p 5432:5432 -e POSTGRES_PASSWORD=postgres \
+            -v "$PWD/docker/initdb:/docker-entrypoint-initdb.d:ro" \
+            postgres:16 -c wal_level=logical -c max_replication_slots=10 -c max_wal_senders=10
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - name: Lint
+        run: ruff check . && ruff format --check .
+      - name: Wait for Postgres
+        run: |
+          for i in $(seq 1 60); do
+            docker exec pg pg_isready -U postgres -h localhost && \
+            docker exec pg psql -U postgres -tAc "show wal_level" | grep -q logical && break
+            sleep 1
+          done
+          docker exec pg psql -U postgres -tAc "show wal_level"
+      - name: Unit + live capture tests
+        run: pytest -q
+      - name: End-to-end scenario
+        env:
+          PG_DSN: host=localhost port=5432 user=postgres password=postgres dbname=shop
+        run: python scripts/run_e2e.py
